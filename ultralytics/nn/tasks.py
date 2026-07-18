@@ -177,6 +177,10 @@ class BaseModel(torch.nn.Module):
         Returns:
             (torch.Tensor): The last output of the model.
         """
+        # Store original input for input-image contour variants (V14)
+        from ultralytics.nn.modules.block import CBAM
+        CBAM._input_image = x.detach()
+
         y, dt, embeddings = [], [], []  # outputs
         embed = frozenset(embed) if embed is not None else {-1}
         max_idx = max(embed)
@@ -1517,7 +1521,7 @@ def load_checkpoint(weight, device=None, inplace=True, fuse=False):
     return model, ckpt
 
 
-from ultralytics.nn.modules.block import CBAM, StandardCBAM, SEAttention, ECAAttention, SimAMAttention, CoordAttention, GAMAttention
+from ultralytics.nn.modules.block import CBAM, ContourCBAM, StandardCBAM, SEAttention, ECAAttention, SimAMAttention, CoordAttention, GAMAttention
 def parse_model(d, ch, verbose=True):
     """Parse a YOLO model.yaml dictionary into a PyTorch model.
 

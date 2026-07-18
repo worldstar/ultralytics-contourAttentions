@@ -840,7 +840,9 @@ def check_amp(model):
         batch = [im] * 8
         imgsz = max(256, int(model.stride.max() * 4))  # max stride P5-32 and P6-64
         a = m(batch, imgsz=imgsz, device=device, verbose=False)[0].boxes.data  # FP32 inference
-        with autocast(enabled=True):
+        # Use BF16 if supported (same exponent range as FP32, avoids NaN), else FP16
+        amp_dtype = torch.bfloat16 if torch.cuda.is_bf16_supported() else None
+        with autocast(enabled=True, dtype=amp_dtype):
             b = m(batch, imgsz=imgsz, device=device, verbose=False)[0].boxes.data  # AMP inference
         del m
         return a.shape == b.shape and torch.allclose(a, b.float(), atol=0.5)  # close to 0.5 absolute tolerance

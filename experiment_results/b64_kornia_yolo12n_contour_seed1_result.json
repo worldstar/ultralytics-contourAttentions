@@ -1,0 +1,14 @@
+{
+  "architecture": "yolo12n-contourcbam-kornia.yaml",
+  "backend": "kornia",
+  "seed": 1,
+  "run": "b64_kornia_yolo12n_contour_seed1",
+  "batch": 64,
+  "mAP50": 0.9753,
+  "mAP50-95": 0.6595,
+  "optic_disc_AP50": 0.995,
+  "optic_disc_AP50-95": 0.8313,
+  "optic_cup_AP50": 0.9556,
+  "optic_cup_AP50-95": 0.4877,
+  "_class_names_swapped": true
+}

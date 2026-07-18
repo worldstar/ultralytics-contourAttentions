@@ -1,0 +1,16 @@
+{
+  "run": "leakabl_leaked_contour_seed4",
+  "dataset": "leaked",
+  "method": "contour",
+  "seed": 4,
+  "names": {
+    "0": "optic_cup",
+    "1": "optic_disc"
+  },
+  "mAP50": 0.9863,
+  "mAP50-95": 0.7074,
+  "cup_AP50": 0.9775,
+  "cup_AP50-95": 0.5491,
+  "disc_AP50": 0.995,
+  "disc_AP50-95": 0.8657
+}

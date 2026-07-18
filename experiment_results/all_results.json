@@ -1,0 +1,78 @@
+{
+  "baseline_seed0": {
+    "exp_name": "baseline",
+    "model_yaml": "ultralytics/cfg/models/v9/yolov9c.yaml",
+    "seed": 0,
+    "run_name": "baseline_seed0",
+    "val_metrics": {
+      "epoch": 100.0,
+      "time": 43112.1,
+      "train/box_loss": 0.97474,
+      "train/cls_loss": 0.47929,
+      "train/dfl_loss": 1.26805,
+      "metrics/precision(B)": 0.98193,
+      "metrics/recall(B)": 0.98165,
+      "metrics/mAP50(B)": 0.98384,
+      "metrics/mAP50-95(B)": 0.74044,
+      "val/box_loss": 0.95936,
+      "val/cls_loss": 0.44088,
+      "val/dfl_loss": 1.24975,
+      "lr/pg0": 0.000199,
+      "lr/pg1": 0.000199,
+      "lr/pg2": 0.000199
+    },
+    "test_metrics": {
+      "all_mAP50": 0.9907351909417002,
+      "all_mAP50_95": 0.7215941018917909,
+      "all_precision": 0.9886468138503481,
+      "all_recall": 0.9823788546255506,
+      "optic_disc_mAP50": 0.9864703818834004,
+      "optic_disc_mAP50_95": 0.5652672477157589,
+      "optic_disc_precision": 0.9843600695678906,
+      "optic_disc_recall": 0.9691629955947136,
+      "optic_cup_mAP50": 0.995,
+      "optic_cup_mAP50_95": 0.8779209560678229,
+      "optic_cup_precision": 0.9929335581328057,
+      "optic_cup_recall": 0.9955947136563876
+    },
+    "best_weights": "runs\\detect\\baseline_seed0\\weights\\best.pt"
+  },
+  "baseline_seed1": {
+    "exp_name": "baseline",
+    "model_yaml": "ultralytics/cfg/models/v9/yolov9c.yaml",
+    "seed": 1,
+    "run_name": "baseline_seed1",
+    "val_metrics": {
+      "epoch": 100.0,
+      "time": 43202.4,
+      "train/box_loss": 0.93633,
+      "train/cls_loss": 0.44906,
+      "train/dfl_loss": 1.06993,
+      "metrics/precision(B)": 0.97638,
+      "metrics/recall(B)": 0.97706,
+      "metrics/mAP50(B)": 0.98632,
+      "metrics/mAP50-95(B)": 0.73026,
+      "val/box_loss": 0.93924,
+      "val/cls_loss": 0.42602,
+      "val/dfl_loss": 1.07427,
+      "lr/pg0": 0.000199,
+      "lr/pg1": 0.000199,
+      "lr/pg2": 0.000199
+    },
+    "test_metrics": {
+      "all_mAP50": 0.9886887706940068,
+      "all_mAP50_95": 0.7124474224333319,
+      "all_precision": 0.9844699003262115,
+      "all_recall": 0.9801762114537445,
+      "optic_disc_mAP50": 0.9823775413880137,
+      "optic_disc_mAP50_95": 0.5494540294018243,
+      "optic_disc_precision": 0.9749191227570562,
+      "optic_disc_recall": 0.9647577092511013,
+      "optic_cup_mAP50": 0.995,
+      "optic_cup_mAP50_95": 0.8754408154648393,
+      "optic_cup_precision": 0.9940206778953669,
+      "optic_cup_recall": 0.9955947136563876
+    },
+    "best_weights": "runs\\detect\\baseline_seed1\\weights\\best.pt"
+  }
+}

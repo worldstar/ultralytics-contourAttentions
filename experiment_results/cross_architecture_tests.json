@@ -1,0 +1,156 @@
+[
+  {
+    "Architecture": "YOLOv9c",
+    "Metric": "mAP50",
+    "Mean_Baseline": 0.9916,
+    "Mean_Contour": 0.9883,
+    "Delta": -0.0034,
+    "t_stat": -1.627,
+    "p_value": 0.1791,
+    "df": 4,
+    "Significant": false
+  },
+  {
+    "Architecture": "YOLOv9c",
+    "Metric": "mAP50-95",
+    "Mean_Baseline": 0.7156,
+    "Mean_Contour": 0.7181,
+    "Delta": 0.0025,
+    "t_stat": 0.449,
+    "p_value": 0.6765,
+    "df": 4,
+    "Significant": false
+  },
+  {
+    "Architecture": "YOLOv12n",
+    "Metric": "mAP50",
+    "Mean_Baseline": 0.9768,
+    "Mean_Contour": 0.9792,
+    "Delta": 0.0025,
+    "t_stat": 0.432,
+    "p_value": 0.6881,
+    "df": 4,
+    "Significant": false
+  },
+  {
+    "Architecture": "YOLOv12n",
+    "Metric": "mAP50-95",
+    "Mean_Baseline": 0.6753,
+    "Mean_Contour": 0.6779,
+    "Delta": 0.0026,
+    "t_stat": 0.317,
+    "p_value": 0.7668,
+    "df": 4,
+    "Significant": false
+  },
+  {
+    "Architecture": "YOLOv12s",
+    "Metric": "mAP50",
+    "Mean_Baseline": 0.9861,
+    "Mean_Contour": 0.9869,
+    "Delta": 0.0007,
+    "t_stat": 0.167,
+    "p_value": 0.8756,
+    "df": 4,
+    "Significant": false
+  },
+  {
+    "Architecture": "YOLOv12s",
+    "Metric": "mAP50-95",
+    "Mean_Baseline": 0.7073,
+    "Mean_Contour": 0.6963,
+    "Delta": -0.0109,
+    "t_stat": -2.893,
+    "p_value": 0.0444,
+    "df": 4,
+    "Significant": false
+  },
+  {
+    "Architecture": "YOLOv12m",
+    "Metric": "mAP50",
+    "Mean_Baseline": 0.9855,
+    "Mean_Contour": 0.9877,
+    "Delta": 0.0021,
+    "t_stat": 2.983,
+    "p_value": 0.0406,
+    "df": 4,
+    "Significant": false
+  },
+  {
+    "Architecture": "YOLOv12m",
+    "Metric": "mAP50-95",
+    "Mean_Baseline": 0.7136,
+    "Mean_Contour": 0.707,
+    "Delta": -0.0066,
+    "t_stat": -6.511,
+    "p_value": 0.0029,
+    "df": 4,
+    "Significant": true
+  },
+  {
+    "Architecture": "YOLOv26n",
+    "Metric": "mAP50",
+    "Mean_Baseline": 0.9623,
+    "Mean_Contour": 0.967,
+    "Delta": 0.0047,
+    "t_stat": 1.325,
+    "p_value": 0.2557,
+    "df": 4,
+    "Significant": false
+  },
+  {
+    "Architecture": "YOLOv26n",
+    "Metric": "mAP50-95",
+    "Mean_Baseline": 0.6438,
+    "Mean_Contour": 0.6494,
+    "Delta": 0.0056,
+    "t_stat": 1.215,
+    "p_value": 0.2911,
+    "df": 4,
+    "Significant": false
+  },
+  {
+    "Architecture": "YOLOv26s",
+    "Metric": "mAP50",
+    "Mean_Baseline": 0.9715,
+    "Mean_Contour": 0.9708,
+    "Delta": -0.0007,
+    "t_stat": -0.231,
+    "p_value": 0.8283,
+    "df": 4,
+    "Significant": false
+  },
+  {
+    "Architecture": "YOLOv26s",
+    "Metric": "mAP50-95",
+    "Mean_Baseline": 0.6772,
+    "Mean_Contour": 0.6671,
+    "Delta": -0.01,
+    "t_stat": -1.311,
+    "p_value": 0.2601,
+    "df": 4,
+    "Significant": false
+  },
+  {
+    "Architecture": "YOLOv26m",
+    "Metric": "mAP50",
+    "Mean_Baseline": 0.9713,
+    "Mean_Contour": 0.9704,
+    "Delta": -0.0009,
+    "t_stat": -0.279,
+    "p_value": 0.7938,
+    "df": 4,
+    "Significant": false
+  },
+  {
+    "Architecture": "YOLOv26m",
+    "Metric": "mAP50-95",
+    "Mean_Baseline": 0.6802,
+    "Mean_Contour": 0.6776,
+    "Delta": -0.0026,
+    "t_stat": -0.298,
+    "p_value": 0.7807,
+    "df": 4,
+    "Significant": false
+  }
+]

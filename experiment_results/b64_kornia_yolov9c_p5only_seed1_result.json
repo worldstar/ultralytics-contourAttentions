@@ -1,0 +1,16 @@
+{
+  "architecture": "ultralytics/cfg/models/v9/yolov9c-contourcbam-kornia-p5.yaml",
+  "backend": "kornia",
+  "placement": "p5only",
+  "seed": 1,
+  "run": "b64_kornia_yolov9c_p5only_seed1",
+  "batch": 64,
+  "train_hours": 0.239,
+  "mAP50": 0.9883,
+  "mAP50-95": 0.7132,
+  "optic_disc_AP50": 0.995,
+  "optic_disc_AP50-95": 0.8613,
+  "optic_cup_AP50": 0.9816,
+  "optic_cup_AP50-95": 0.5651,
+  "_class_names_swapped": true
+}

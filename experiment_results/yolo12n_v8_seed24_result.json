@@ -1,0 +1,12 @@
+{
+  "architecture": "yolo12n",
+  "variant": "v8",
+  "seed": 24,
+  "run": "yolo12n_v8_seed24",
+  "mAP50": 0.9808,
+  "mAP50-95": 0.6852,
+  "Disc_AP50-95": 0.5079,
+  "Cup_AP50-95": 0.8626,
+  "Disc_AP50": 0.9667,
+  "Cup_AP50": 0.995
+}

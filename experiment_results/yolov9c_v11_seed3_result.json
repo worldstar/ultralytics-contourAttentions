@@ -1,0 +1,12 @@
+{
+  "architecture": "yolov9c",
+  "variant": "v11",
+  "seed": 3,
+  "run": "yolov9c_v11_seed3",
+  "mAP50": 0.9914,
+  "mAP50-95": 0.717,
+  "Disc_AP50-95": 0.5653,
+  "Cup_AP50-95": 0.8688,
+  "Disc_AP50": 0.9879,
+  "Cup_AP50": 0.995
+}

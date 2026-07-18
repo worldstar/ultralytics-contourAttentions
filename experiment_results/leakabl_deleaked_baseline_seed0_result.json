@@ -1,0 +1,16 @@
+{
+  "run": "leakabl_deleaked_baseline_seed0",
+  "dataset": "deleaked",
+  "method": "baseline",
+  "seed": 0,
+  "names": {
+    "0": "optic_cup",
+    "1": "optic_disc"
+  },
+  "mAP50": 0.9862,
+  "mAP50-95": 0.709,
+  "cup_AP50": 0.9775,
+  "cup_AP50-95": 0.5605,
+  "disc_AP50": 0.995,
+  "disc_AP50-95": 0.8575
+}

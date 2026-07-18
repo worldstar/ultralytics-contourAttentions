@@ -1,0 +1,14 @@
+{
+  "architecture": "yolo26m.yaml",
+  "backend": "baseline",
+  "seed": 9,
+  "run": "b64_kornia_yolo26m_baseline_seed9",
+  "batch": 64,
+  "mAP50": 0.9755,
+  "mAP50-95": 0.6687,
+  "optic_disc_AP50": 0.9915,
+  "optic_disc_AP50-95": 0.84,
+  "optic_cup_AP50": 0.9595,
+  "optic_cup_AP50-95": 0.4973,
+  "_class_names_swapped": true
+}

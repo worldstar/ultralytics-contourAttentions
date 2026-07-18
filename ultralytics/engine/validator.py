@@ -143,12 +143,16 @@ class BaseValidator:
         if self.training:
             self.device = trainer.device
             self.data = trainer.data
-            # Force FP16 val during training
+            # Use same AMP dtype as trainer (BF16 if supported, else FP16) during validation
             self.args.half = self.device.type != "cpu" and trainer.amp
+            self.amp_dtype = getattr(trainer, 'amp_dtype', torch.float16)
             model = trainer.ema.ema or trainer.model
             if trainer.args.compile and hasattr(model, "_orig_mod"):
                 model = model._orig_mod  # validate non-compiled original model to avoid issues
-            model = model.half() if self.args.half else model.float()
+            if self.args.half:
+                model = model.bfloat16() if self.amp_dtype == torch.bfloat16 else model.half()
+            else:
+                model = model.float()
             self.loss = torch.zeros_like(trainer.loss_items, device=trainer.device)
             self.args.plots &= trainer.stopper.possible_stop or (trainer.epoch == trainer.epochs - 1)
             model.eval()

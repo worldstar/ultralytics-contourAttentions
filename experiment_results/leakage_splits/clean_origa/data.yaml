@@ -1,0 +1,7 @@
+path: /home/shchen0630/ultralytics-contourAttentions/experiment_results/leakage_splits/clean_origa
+train: images/test
+val: images/test
+test: images/test
+names:
+  0: optic_cup
+  1: optic_disc

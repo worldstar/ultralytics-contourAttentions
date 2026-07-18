@@ -1,0 +1,81 @@
+{
+  "total_experiments": 98,
+  "architectures": [
+    "yolov9c",
+    "yolo12n",
+    "yolo12s",
+    "yolo12m",
+    "yolo26n",
+    "yolo26s",
+    "yolo26m"
+  ],
+  "positive_trends_p010": [
+    {
+      "arch": "yolov9c",
+      "metric": "optic_disc_AP50-95",
+      "delta": 0.007,
+      "p_value": 0.0854,
+      "cohens_d": 0.739,
+      "n_baseline": 12,
+      "n_contour": 12
+    }
+  ],
+  "per_architecture": {
+    "yolov9c": {
+      "n_baseline": 12,
+      "n_contour": 12,
+      "baseline_mAP50": 0.9875,
+      "contour_mAP50": 0.9879,
+      "baseline_mAP50_95": 0.7126,
+      "contour_mAP50_95": 0.7139
+    },
+    "yolo12n": {
+      "n_baseline": 3,
+      "n_contour": 3,
+      "baseline_mAP50": 0.9796,
+      "contour_mAP50": 0.9766,
+      "baseline_mAP50_95": 0.6729,
+      "contour_mAP50_95": 0.6588
+    },
+    "yolo12s": {
+      "n_baseline": 3,
+      "n_contour": 3,
+      "baseline_mAP50": 0.9838,
+      "contour_mAP50": 0.977,
+      "baseline_mAP50_95": 0.6955,
+      "contour_mAP50_95": 0.6865
+    },
+    "yolo12m": {
+      "n_baseline": 8,
+      "n_contour": 8,
+      "baseline_mAP50": 0.9859,
+      "contour_mAP50": 0.985,
+      "baseline_mAP50_95": 0.7046,
+      "contour_mAP50_95": 0.707
+    },
+    "yolo26n": {
+      "n_baseline": 3,
+      "n_contour": 3,
+      "baseline_mAP50": 0.9469,
+      "contour_mAP50": 0.9452,
+      "baseline_mAP50_95": 0.6383,
+      "contour_mAP50_95": 0.6266
+    },
+    "yolo26s": {
+      "n_baseline": 8,
+      "n_contour": 8,
+      "baseline_mAP50": 0.9648,
+      "contour_mAP50": 0.9603,
+      "baseline_mAP50_95": 0.6651,
+      "contour_mAP50_95": 0.661
+    },
+    "yolo26m": {
+      "n_baseline": 12,
+      "n_contour": 12,
+      "baseline_mAP50": 0.972,
+      "contour_mAP50": 0.9732,
+      "baseline_mAP50_95": 0.6773,
+      "contour_mAP50_95": 0.6786
+    }
+  }
+}

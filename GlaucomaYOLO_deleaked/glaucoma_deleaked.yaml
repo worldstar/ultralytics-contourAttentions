@@ -1,0 +1,10 @@
+# De-leaked glaucoma dataset: the 68 training flips whose originals live in
+# val/test have been removed. See tools/build_deleaked_dataset.py.
+path: /home/shchen0630/ultralytics-contourAttentions/GlaucomaYOLO_deleaked
+train: images/train
+val: images/val
+test: images/test
+
+names:
+  0: optic_cup
+  1: optic_disc

@@ -8,6 +8,7 @@ val: images/val # val images (109 images)
 test: images/test # test images (227 images)
 
 # Classes
+# Convention derived from anatomical containment in the annotations: class 0 boxes lie inside class 1 boxes in 1331/1334 images, and the cup is inside the disc, so class 0 = optic_cup, class 1 = optic_disc.
 names:
-  0: optic_disc
-  1: optic_cup
+  0: optic_cup
+  1: optic_disc

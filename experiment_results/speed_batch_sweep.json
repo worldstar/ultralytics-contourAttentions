@@ -1,0 +1,145 @@
+{
+  "gpu": "NVIDIA H100 PCIe",
+  "imgsz": 640,
+  "sweep": [
+    {
+      "batch": 1,
+      "baseline_ms": 6.011996269226074,
+      "baseline_std": 0.036368727684020996,
+      "contour_ms": 12.48892593383789,
+      "contour_std": 0.02972606010735035,
+      "abs_overhead_ms": 6.476929664611816,
+      "latency_overhead_pct": 107.73342787595564,
+      "baseline_fps": 166.33410188871096,
+      "contour_fps": 80.07093686820325,
+      "fps_change_pct": -51.86138262749255,
+      "per_image_overhead_ms": 6.476929664611816
+    },
+    {
+      "batch": 2,
+      "baseline_ms": 7.155630111694336,
+      "baseline_std": 0.0066736056469380856,
+      "contour_ms": 13.645111083984375,
+      "contour_std": 0.025304513052105904,
+      "abs_overhead_ms": 6.489480972290039,
+      "latency_overhead_pct": 90.69055933570938,
+      "baseline_fps": 279.5001933835891,
+      "contour_fps": 146.57264332185997,
+      "fps_change_pct": -47.559018994773254,
+      "per_image_overhead_ms": 3.2447404861450195
+    },
+    {
+      "batch": 4,
+      "baseline_ms": 11.41058349609375,
+      "baseline_std": 0.01730935089290142,
+      "contour_ms": 17.94757843017578,
+      "contour_std": 0.03281287103891373,
+      "abs_overhead_ms": 6.536994934082031,
+      "latency_overhead_pct": 57.28887515980123,
+      "baseline_fps": 350.55174885397776,
+      "contour_fps": 222.871292389768,
+      "fps_change_pct": -36.42271273260571,
+      "per_image_overhead_ms": 1.6342487335205078
+    },
+    {
+      "batch": 8,
+      "baseline_ms": 20.417407989501953,
+      "baseline_std": 0.0636901706457138,
+      "contour_ms": 27.15762710571289,
+      "contour_std": 0.03342936187982559,
+      "abs_overhead_ms": 6.7402191162109375,
+      "latency_overhead_pct": 33.01211946039657,
+      "baseline_fps": 391.82250774012897,
+      "contour_fps": 294.57654635507964,
+      "fps_change_pct": -24.818880861623807,
+      "per_image_overhead_ms": 0.8425273895263672
+    },
+    {
+      "batch": 16,
+      "baseline_ms": 40.60074234008789,
+      "baseline_std": 0.6488701105117798,
+      "contour_ms": 47.30794906616211,
+      "contour_std": 0.056818634271621704,
+      "abs_overhead_ms": 6.707206726074219,
+      "latency_overhead_pct": 16.519911557015387,
+      "baseline_fps": 394.0814644712076,
+      "contour_fps": 338.2095465103199,
+      "fps_change_pct": -14.177758407353311,
+      "per_image_overhead_ms": 0.41920042037963867
+    },
+    {
+      "batch": 32,
+      "baseline_ms": 80.87956237792969,
+      "baseline_std": 0.7920576333999634,
+      "contour_ms": 89.71669006347656,
+      "contour_std": 0.46246451139450073,
+      "abs_overhead_ms": 8.837127685546875,
+      "latency_overhead_pct": 10.926280293472928,
+      "baseline_fps": 395.6500141589802,
+      "contour_fps": 356.67833908450353,
+      "fps_change_pct": -9.850037578620443,
+      "per_image_overhead_ms": 0.27616024017333984
+    },
+    {
+      "batch": 64,
+      "baseline_ms": 160.98728942871094,
+      "baseline_std": 0.8060540556907654,
+      "contour_ms": 174.1277618408203,
+      "contour_std": 0.7506971955299377,
+      "abs_overhead_ms": 13.140472412109375,
+      "latency_overhead_pct": 8.162428511431205,
+      "baseline_fps": 397.54691334399257,
+      "contour_fps": 367.5462162001823,
+      "fps_change_pct": -7.546454553365134,
+      "per_image_overhead_ms": 0.20531988143920898
+    }
+  ],
+  "isolated_cbam": {
+    "1": {
+      "modules": [
+        {
+          "idx": 0,
+          "C": 256,
+          "HW": 80,
+          "ms": 2.201970100402832
+        },
+        {
+          "idx": 1,
+          "C": 512,
+          "HW": 40,
+          "ms": 1.9624851942062378
+        },
+        {
+          "idx": 2,
+          "C": 512,
+          "HW": 20,
+          "ms": 1.9080296754837036
+        }
+      ],
+      "total_ms": 6.072484970092773
+    },
+    "64": {
+      "modules": [
+        {
+          "idx": 0,
+          "C": 256,
+          "HW": 80,
+          "ms": 7.001675605773926
+        },
+        {
+          "idx": 1,
+          "C": 512,
+          "HW": 40,
+          "ms": 4.215176582336426
+        },
+        {
+          "idx": 2,
+          "C": 512,
+          "HW": 20,
+          "ms": 2.3548166751861572
+        }
+      ],
+      "total_ms": 13.571668863296509
+    }
+  }
+}

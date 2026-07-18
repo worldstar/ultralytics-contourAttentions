@@ -23,6 +23,8 @@ from .block import (
     C2PSA,
     C3,
     C3TR,
+    CBAM,
+    ContourCBAM,
     CIB,
     DFL,
     ELAN1,
@@ -46,6 +48,7 @@ from .block import (
     C3x,
     CBFuse,
     CBLinear,
+    ChannelAttention,
     ContrastiveHead,
     CoordAttention,
     ECAAttention,
@@ -63,12 +66,11 @@ from .block import (
     SCDown,
     SEAttention,
     SimAMAttention,
+    SpatialAttention,
     StandardCBAM,
     TorchVision,
 )
 from .conv import (
-    CBAM,
-    ChannelAttention,
     Concat,
     Conv,
     Conv2,
@@ -80,7 +82,6 @@ from .conv import (
     Index,
     LightConv,
     RepConv,
-    SpatialAttention,
 )
 from .head import (
     OBB,
@@ -120,6 +121,7 @@ __all__ = (
     "C3",
     "C3TR",
     "CBAM",
+    "ContourCBAM",
     "CIB",
     "DFL",
     "ELAN1",

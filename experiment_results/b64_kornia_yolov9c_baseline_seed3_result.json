@@ -1,0 +1,14 @@
+{
+  "architecture": "ultralytics/cfg/models/v9/yolov9c.yaml",
+  "backend": "baseline",
+  "seed": 3,
+  "run": "b64_kornia_yolov9c_baseline_seed3",
+  "batch": 64,
+  "mAP50": 0.9872,
+  "mAP50-95": 0.7201,
+  "optic_disc_AP50": 0.995,
+  "optic_disc_AP50-95": 0.8789,
+  "optic_cup_AP50": 0.9794,
+  "optic_cup_AP50-95": 0.5613,
+  "_class_names_swapped": true
+}

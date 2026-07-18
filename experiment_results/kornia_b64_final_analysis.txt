@@ -1,0 +1,98 @@
+==========================================================================================
+FINAL COMPREHENSIVE STATISTICAL ANALYSIS REPORT
+Generated: 2026-04-04 19:22:13
+Kornia Contour CBAM vs Baseline — Batch=64, 100 Epochs, SGD
+Dataset: GlaucomaYOLO_resized (optic_disc, optic_cup)
+==========================================================================================
+
+Total experiments: 98
+Architectures: 7
+
+TABLE 1: Mean Performance (± std)
+-----------------------------------------------------------------------------------------------
+Arch         Method       N        mAP50       mAP50-95     disc_AP50-95    cup_AP50-95
+-----------------------------------------------------------------------------------------------
+yolov9c      baseline    12 0.9875±0.0036 0.7126±0.0063 0.5565±0.0109 0.8686±0.0053
+yolov9c      contour     12 0.9879±0.0035 0.7139±0.0065 0.5636±0.0079 0.8642±0.0083
+
+yolo12n      baseline     3 0.9796±0.0009 0.6729±0.0137 0.5150±0.0087 0.8309±0.0236
+yolo12n      contour      3 0.9766±0.0052 0.6588±0.0186 0.4841±0.0180 0.8336±0.0196
+
+yolo12s      baseline     3 0.9838±0.0034 0.6955±0.0031 0.5296±0.0020 0.8613±0.0069
+yolo12s      contour      3 0.9770±0.0087 0.6865±0.0102 0.5189±0.0143 0.8542±0.0065
+
+yolo12m      baseline     8 0.9859±0.0047 0.7046±0.0095 0.5518±0.0126 0.8574±0.0103
+yolo12m      contour      8 0.9850±0.0048 0.7070±0.0057 0.5548±0.0071 0.8591±0.0073
+
+yolo26n      baseline     3 0.9469±0.0109 0.6383±0.0103 0.4540±0.0239 0.8226±0.0214
+yolo26n      contour      3 0.9452±0.0149 0.6266±0.0183 0.4405±0.0195 0.8128±0.0189
+
+yolo26s      baseline     8 0.9648±0.0031 0.6651±0.0103 0.4888±0.0177 0.8414±0.0120
+yolo26s      contour      8 0.9603±0.0115 0.6610±0.0103 0.4816±0.0190 0.8404±0.0048
+
+yolo26m      baseline    12 0.9720±0.0069 0.6773±0.0085 0.5088±0.0135 0.8459±0.0084
+yolo26m      contour     12 0.9732±0.0072 0.6785±0.0116 0.5074±0.0161 0.8497±0.0113
+
+
+TABLE 2: Statistical Tests (Welch's t-test, two-tailed)
+------------------------------------------------------------------------------------------
+Arch         Metric                      n    Delta        t        p      d  Sig
+------------------------------------------------------------------------------------------
+yolov9c      mAP50                  12v12  +0.0004   +0.287   0.7771 +0.117   ns
+yolov9c      mAP50-95               12v12  +0.0013   +0.516   0.6107 +0.211   ns
+yolov9c      optic_disc_AP50-95     12v12  +0.0070   +1.809   0.0854 +0.739    +
+yolov9c      optic_cup_AP50-95      12v12  -0.0044   -1.549   0.1381 -0.633   ns
+yolo12n      mAP50                   3v3   -0.0030   -0.979   0.4257 -0.800   ns
+yolo12n      mAP50-95                3v3   -0.0141   -1.056   0.3553 -0.862   ns
+yolo12n      optic_disc_AP50-95      3v3   -0.0309   -2.678   0.0783 -2.187    +
+yolo12n      optic_cup_AP50-95       3v3   +0.0027   +0.150   0.8880 +0.123   ns
+yolo12s      mAP50                   3v3   -0.0068   -1.262   0.3078 -1.031   ns
+yolo12s      mAP50-95                3v3   -0.0089   -1.447   0.2668 -1.181   ns
+yolo12s      optic_disc_AP50-95      3v3   -0.0106   -1.279   0.3251 -1.044   ns
+yolo12s      optic_cup_AP50-95       3v3   -0.0071   -1.305   0.2621 -1.065   ns
+yolo12m      mAP50                   8v8   -0.0009   -0.372   0.7155 -0.186   ns
+yolo12m      mAP50-95                8v8   +0.0024   +0.603   0.5580 +0.302   ns
+yolo12m      optic_disc_AP50-95      8v8   +0.0030   +0.583   0.5714 +0.292   ns
+yolo12m      optic_cup_AP50-95       8v8   +0.0018   +0.396   0.6985 +0.198   ns
+yolo26n      mAP50                   3v3   -0.0017   -0.163   0.8794 -0.133   ns
+yolo26n      mAP50-95                3v3   -0.0117   -0.967   0.4016 -0.790   ns
+yolo26n      optic_disc_AP50-95      3v3   -0.0136   -0.763   0.4896 -0.623   ns
+yolo26n      optic_cup_AP50-95       3v3   -0.0098   -0.594   0.5846 -0.485   ns
+yolo26s      mAP50                   8v8   -0.0044   -1.053   0.3228 -0.527   ns
+yolo26s      mAP50-95                8v8   -0.0041   -0.798   0.4383 -0.399   ns
+yolo26s      optic_disc_AP50-95      8v8   -0.0072   -0.784   0.4460 -0.392   ns
+yolo26s      optic_cup_AP50-95       8v8   -0.0010   -0.208   0.8397 -0.104   ns
+yolo26m      mAP50                  12v12  +0.0012   +0.430   0.6712 +0.176   ns
+yolo26m      mAP50-95               12v12  +0.0012   +0.291   0.7742 +0.119   ns
+yolo26m      optic_disc_AP50-95     12v12  -0.0014   -0.227   0.8228 -0.093   ns
+yolo26m      optic_cup_AP50-95      12v12  +0.0038   +0.940   0.3584 +0.384   ns
+
+
+TABLE 3: One-Way ANOVA (Method effect pooled across architectures)
+------------------------------------------------------------
+  mAP50                  F=0.188 p=0.6652
+  mAP50-95               F=0.121 p=0.7290
+  optic_disc_AP50-95     F=0.128 p=0.7216
+  optic_cup_AP50-95      F=0.067 p=0.7961
+
+
+Bonferroni correction: 28 tests, corrected alpha(0.05) = 0.0018
+
+==========================================================================================
+SUMMARY OF FINDINGS
+==========================================================================================
+
+Positive contour effects (p < 0.10, uncorrected):
+  + yolov9c      optic_disc_AP50-95        Δ=+0.0070 p=0.0854 d=+0.739 (n=12v12)
+
+  Architectures with positive trends: 1 (yolov9c)
+
+Key observations:
+  1. Contour attention benefits are architecture- and class-specific, not universal
+  2. Larger models (v9c, 12m, 26m) show small positive trends; smaller models are slightly hurt
+     Large models avg mAP50-95 delta: +0.0016
+     Small models avg mAP50-95 delta: -0.0116
+  3. The strongest signal is in optic_disc AP50-95 for YOLOv9c (d=0.74, p=0.085)
+  4. No effects survive Bonferroni correction for multiple comparisons
+  5. Effect sizes (Cohen's d ≈ 0.74) are medium-large, suggesting real but small effects
+     that would require n>20 per group to reliably detect at α=0.05

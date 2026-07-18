@@ -83,7 +83,7 @@ def smart_inference_mode():
     return decorate
 
 
-def autocast(enabled: bool, device: str = "cuda"):
+def autocast(enabled: bool, device: str = "cuda", dtype=None):
     """Get the appropriate autocast context manager based on PyTorch version and AMP setting.
 
     This function returns a context manager for automatic mixed precision (AMP) training that is compatible with both
@@ -92,12 +92,14 @@ def autocast(enabled: bool, device: str = "cuda"):
     Args:
         enabled (bool): Whether to enable automatic mixed precision.
         device (str, optional): The device to use for autocast.
+        dtype (torch.dtype, optional): The dtype for autocast. Defaults to float16 if None.
+            Use torch.bfloat16 for better numerical stability (no NaN from overflow).
 
     Returns:
         (torch.amp.autocast): The appropriate autocast context manager.
 
     Examples:
-        >>> with autocast(enabled=True):
+        >>> with autocast(enabled=True, dtype=torch.bfloat16):
         ...     # Your mixed precision operations here
         ...     pass
 
@@ -106,7 +108,10 @@ def autocast(enabled: bool, device: str = "cuda"):
         - For older versions, it uses `torch.cuda.autocast`.
     """
     if TORCH_1_13:
-        return torch.amp.autocast(device, enabled=enabled)
+        kwargs = {"enabled": enabled}
+        if dtype is not None:
+            kwargs["dtype"] = dtype
+        return torch.amp.autocast(device, **kwargs)
     else:
         return torch.cuda.amp.autocast(enabled)
 

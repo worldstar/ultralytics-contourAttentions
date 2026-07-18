@@ -91,8 +91,23 @@ GlaucomaYOLO_resized/
 
 | ID | Class       |
 |----|-------------|
-| 0  | optic_disc  |
-| 1  | optic_cup   |
+| 0  | optic_cup   |
+| 1  | optic_disc  |
+
+The mapping is established from the annotation geometry rather than the label strings: the
+class-0 box lies inside the class-1 box in 1331 of the 1333 images that carry exactly one box
+per class (99.8%), and is the smaller of the two (mean normalised height 0.095 vs 0.196). Since
+the optic cup is contained within the optic disc, class 0 is the cup.
+
+> **Note on pre-existing checkpoints.** `glaucoma.yaml` previously carried these two names
+> transposed (`0: optic_disc, 1: optic_cup`). The class *indices* in the label files were always
+> correct, so no weights or metrics are affected — the names are display strings only. However,
+> checkpoints under `runs/` were trained before the fix and embed the transposed names in
+> `model.names`, and ultralytics reads class names from the model rather than from the data YAML
+> (`ultralytics/models/yolo/detect/val.py`). Per-class output validated from those checkpoints is
+> therefore still labelled with the old names, and `run_all_experiments.py`, which keys its
+> summary off those name strings, will report the Cup and Disc columns transposed. Read such
+> output by class index, or override `model.names` after loading.
 
 ## Installation
 

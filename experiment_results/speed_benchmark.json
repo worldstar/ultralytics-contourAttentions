@@ -1,0 +1,47 @@
+{
+  "gpu": "NVIDIA H100 PCIe",
+  "torch": "2.1.0a0+29c30b1",
+  "imgsz": 640,
+  "results": {
+    "baseline": {
+      "params_M": 25.32079,
+      "b1_latency_ms": 5.911752223968506,
+      "b1_latency_std_ms": 0.028658514842391014,
+      "b1_fps": 169.15458600338783,
+      "b64_batch_ms": 158.32057189941406,
+      "b64_throughput_fps": 404.24310771604064,
+      "ultralytics_speed_ms": {
+        "preprocess": 0.48666540943578473,
+        "inference": 13.348013691866713,
+        "loss": 0.0055803535793321245,
+        "postprocess": 0.5583150172811248
+      },
+      "ultralytics_inference_fps": 74.91751380277094,
+      "map50": 0.9840466673865572,
+      "map5095": 0.7112687038089274
+    },
+    "p3p4p5": {
+      "params_M": 25.394641,
+      "b1_latency_ms": 12.46127700805664,
+      "b1_latency_std_ms": 0.054938435554504395,
+      "b1_fps": 80.24859726282193,
+      "b64_batch_ms": 171.89495849609375,
+      "b64_throughput_fps": 372.3204017147157,
+      "ultralytics_speed_ms": {
+        "preprocess": 0.4954902611114905,
+        "inference": 15.13321620170109,
+        "loss": 0.005541098537949213,
+        "postprocess": 0.5331597811981444
+      },
+      "ultralytics_inference_fps": 66.07980661028238,
+      "map50": 0.9897371440306699,
+      "map5095": 0.7161600827509635
+    }
+  },
+  "overhead": {
+    "b1_latency_pct": 110.78821533713567,
+    "b64_throughput_pct": -7.896907922979104,
+    "ultralytics_inference_pct": 13.37429336712583,
+    "params_pct": 0.2916615160901426
+  }
+}

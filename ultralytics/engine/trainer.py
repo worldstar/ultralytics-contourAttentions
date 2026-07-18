@@ -303,8 +303,13 @@ class BaseTrainer:
         if RANK > -1 and self.world_size > 1:  # DDP
             dist.broadcast(self.amp.int(), src=0)  # broadcast from rank 0 to all other ranks; gloo errors with boolean
         self.amp = bool(self.amp)  # as boolean
+
+        # Use BF16 instead of FP16 for AMP: BF16 has same exponent range as FP32 (no NaN from overflow),
+        # and H100 GPUs have native BF16 support. GradScaler is disabled for BF16 (not needed).
+        self.amp_dtype = torch.bfloat16 if self.amp and torch.cuda.is_bf16_supported() else torch.float16
+        scaler_enabled = self.amp and self.amp_dtype == torch.float16  # GradScaler only needed for FP16
         self.scaler = (
-            torch.amp.GradScaler("cuda", enabled=self.amp) if TORCH_2_4 else torch.cuda.amp.GradScaler(enabled=self.amp)
+            torch.amp.GradScaler("cuda", enabled=scaler_enabled) if TORCH_2_4 else torch.cuda.amp.GradScaler(enabled=scaler_enabled)
         )
         if self.world_size > 1:
             self.model = nn.parallel.DistributedDataParallel(self.model, device_ids=[RANK], find_unused_parameters=True)
@@ -416,8 +421,8 @@ class BaseTrainer:
                         if "momentum" in x:
                             x["momentum"] = np.interp(ni, xi, [self.args.warmup_momentum, self.args.momentum])
 
-                # Forward
-                with autocast(self.amp):
+                # Forward (BF16 autocast; backward runs in FP32 since GradScaler is disabled for BF16)
+                with autocast(self.amp, dtype=self.amp_dtype):
                     batch = self.preprocess_batch(batch)
                     if self.args.compile:
                         # Decouple inference and loss calculations for improved compile performance

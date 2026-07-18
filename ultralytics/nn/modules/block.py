@@ -4,12 +4,33 @@
 from __future__ import annotations
 
 # +
+import os
+
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
 import cv2 # Required for compute_contours
 import numpy as np # Required for compute_contours
+
+# Canny median-threshold width. Fixed at the standard 0.33 for every reported
+# experiment; overridable only so tools/sigma_sensitivity.py can sweep it at
+# inference time (Referee 1, comment #6). Default reproduces published numbers.
+CONTOUR_SIGMA_T = float(os.environ.get("CONTOUR_SIGMA_T", "0.33"))
+
+# Optional kornia import for GPU-accelerated contour extraction
+try:
+    import kornia
+    import kornia.filters
+    try:
+        import kornia.morphology
+        KORNIA_MORPHOLOGY_AVAILABLE = True
+    except ImportError:
+        KORNIA_MORPHOLOGY_AVAILABLE = False
+    KORNIA_AVAILABLE = True
+except ImportError:
+    KORNIA_AVAILABLE = False
+    KORNIA_MORPHOLOGY_AVAILABLE = False
 # -
 
 from ultralytics.utils.torch_utils import fuse_conv_and_bn
@@ -18,11 +39,14 @@ from .conv import Conv, DWConv, GhostConv, LightConv, RepConv, autopad
 from .transformer import TransformerBlock
 
 __all__ = (
+    "A2C2f",
     "C1",
     "C2",
     "C2PSA",
     "C3",
     "C3TR",
+    "CBAM",
+    "ContourCBAM",
     "CIB",
     "DFL",
     "ELAN1",
@@ -45,6 +69,7 @@ __all__ = (
     "C3x",
     "CBFuse",
     "CBLinear",
+    "ChannelAttention",
     "ContrastiveHead",
     "CoordAttention",
     "ECAAttention",
@@ -53,6 +78,7 @@ __all__ = (
     "HGBlock",
     "HGStem",
     "ImagePoolingAttn",
+    "MaxSigmoidAttnBlock",
     "Proto",
     "RepC3",
     "RepNCSPELAN4",
@@ -61,7 +87,9 @@ __all__ = (
     "SCDown",
     "SEAttention",
     "SimAMAttention",
+    "SpatialAttention",
     "StandardCBAM",
+    "StandardSpatialAttention",
     "TorchVision",
 )
 
@@ -2106,128 +2134,496 @@ class ChannelAttention(nn.Module):
         max_out = self.mlp(self.max_pool(x))
         return self.sigmoid(avg_out + max_out) # Initializes to 0.5
 
+class StandardSpatialAttention(nn.Module):
+    """Standard pool-based spatial attention (no contour). Woo et al. CBAM (2018).
+
+    Concatenates channel-wise max-pool and avg-pool, then applies a 7x7 conv
+    to produce a spatial attention map. Uses additive residual: x * mask + x.
+    """
+
+    def __init__(self, kernel_size=7):
+        super().__init__()
+        self.conv = nn.Conv2d(2, 1, kernel_size, padding=kernel_size // 2, bias=False)
+        self.bn = nn.BatchNorm2d(1)
+        self.sigmoid = nn.Sigmoid()
+        # Zero-init for identity-like behavior at start
+        torch.nn.init.constant_(self.conv.weight, 0)
+        torch.nn.init.constant_(self.bn.bias, 0.0)
+
+    def forward(self, x, **kwargs):
+        # Channel-wise max and avg pooling → [B, 2, H, W]
+        avg_out = x.mean(dim=1, keepdim=True)
+        max_out = x.amax(dim=1, keepdim=True)
+        pool = torch.cat([avg_out, max_out], dim=1)
+        att = self.bn(self.conv(pool))
+        mask = self.sigmoid(att)
+        return x * mask + x  # additive residual
+
+
 # --- YOUR ORIGINAL SpatialAttention Class (with init fix) ---
 class SpatialAttention(nn.Module):
     """
-    THIS IS YOUR ORIGINAL MODULE.
-    It uses your CV logic, and we are just adding the
-    stable initialization fix.
+    Contour-based spatial attention with stable initialization.
+
+    Steps A (grayscale) and B (normalize) always run as batched GPU ops.
+    Steps C (blur), D (edge detection), E (contour fill) can run either
+    via OpenCV on CPU (original), pure-GPU equivalents, Kornia GPU, or
+    differentiable soft mode.
+
+    Args:
+        kernel_sizes: Conv kernel sizes for the multi-scale refinement branches.
+        use_gpu_contours: If True, use GPU-based blur/edge/fill (Steps C, D, E).
+                          If False (default), use OpenCV on CPU (original method).
+        use_kornia: If True, use Kornia-based GPU contour extraction. This backend
+                    closely mirrors the OpenCV pipeline (proper Gaussian blur with
+                    border reflection, Canny with NMS + hysteresis, morphological
+                    closing with disk kernel). Requires the kornia package. Falls
+                    back to use_gpu_contours=True if kornia is not installed.
     """
-    def __init__(self, kernel_sizes=(1, 3, 5)):
+    def __init__(self, kernel_sizes=(1, 3, 5), use_gpu_contours=False,
+                 gaussian_sigma=1.1, contour_dropout=0.0, multiplicative=False,
+                 topk_components=0, closing_divisor=20, differentiable=False,
+                 identity_mult=False, use_input_image=False, use_kornia=False):
         super(SpatialAttention, self).__init__()
-        
-        # This is YOUR original branch logic
+        self.use_gpu_contours = use_gpu_contours
+        self.use_kornia = use_kornia and KORNIA_AVAILABLE
+        if use_kornia and not KORNIA_AVAILABLE:
+            import warnings
+            warnings.warn("kornia not available, falling back to use_gpu_contours=True for contour extraction")
+            self.use_gpu_contours = True
+        self.contour_dropout = contour_dropout
+        self.multiplicative = multiplicative
+        self.identity_mult = identity_mult
+        self.topk_components = topk_components
+        self.closing_divisor = closing_divisor
+        self.differentiable = differentiable
+        self.use_input_image = use_input_image
+
+        # Multi-scale refinement branches
         self.branches = nn.ModuleList([
             nn.Sequential(
-                nn.Conv2d(1, 1, k, padding=k//2, bias=False), # 1 input channel
+                nn.Conv2d(1, 1, k, padding=k//2, bias=False),
                 nn.BatchNorm2d(1)
             ) for k in kernel_sizes
         ])
-        
-        # === STABLE INITIALIZATION FIX ===
-        # We will make the branches output a large negative number,
-        # so the 'mask' initializes to 0.
+
+        # === STABLE INITIALIZATION (Aggro Init) ===
+        # Conv weight = 0 and BN bias = 0.0 → sigmoid(0) = 0.5 (active from epoch 1)
         for branch in self.branches:
-            torch.nn.init.constant_(branch[0].weight, 0) # Conv weight = 0
-            torch.nn.init.constant_(branch[1].bias, 0.0) # BN bias = -10
-        # =================================
+            torch.nn.init.constant_(branch[0].weight, 0)  # Conv weight = 0
+            torch.nn.init.constant_(branch[1].bias, 0.0)  # BN bias = 0.0 (Aggro Init)
+        # ============================================
 
         self.sigmoid = nn.Sigmoid()
 
-    def forward(self, x):
-        # 1. Generate hint mask (YOUR ORIGINAL CV LOGIC)
-        # This is 100% correct for your thesis.
-        contour_mask = self.compute_contours(x) 
-        contour_mask = contour_mask.unsqueeze(1) # [B, 1, H, W]
+        # Pre-compute GPU kernels if using GPU contours or differentiable mode
+        # (kornia handles its own kernels internally, but register for GPU fallback)
+        if use_gpu_contours or differentiable:
+            self._register_gaussian_kernel(ksize=5, sigma=gaussian_sigma)
+            self._register_sobel_kernels()
 
-        # 2. Refine the hint (YOUR ORIGINAL LOGIC)
-        # At init, this will sum up to ~-30.0
+        # Note: kornia backend now uses max_pool2d closing (no disk kernel needed)
+
+    def _register_gaussian_kernel(self, ksize=5, sigma=1.1):
+        """Create and register a 2D Gaussian kernel as a buffer."""
+        ax = torch.arange(ksize, dtype=torch.float32) - ksize // 2
+        xx, yy = torch.meshgrid(ax, ax, indexing='ij')
+        kernel = torch.exp(-(xx ** 2 + yy ** 2) / (2.0 * sigma ** 2))
+        kernel = kernel / kernel.sum()
+        # Shape: [1, 1, ksize, ksize] for depthwise conv
+        self.register_buffer('_gaussian_kernel', kernel.view(1, 1, ksize, ksize))
+
+    def _register_sobel_kernels(self):
+        """Register 3x3 Sobel kernels as buffers."""
+        sobel_x = torch.tensor([[-1, 0, 1], [-2, 0, 2], [-1, 0, 1]],
+                               dtype=torch.float32).view(1, 1, 3, 3)
+        sobel_y = torch.tensor([[-1, -2, -1], [0, 0, 0], [1, 2, 1]],
+                               dtype=torch.float32).view(1, 1, 3, 3)
+        self.register_buffer('_sobel_x', sobel_x)
+        self.register_buffer('_sobel_y', sobel_y)
+
+    def forward(self, x, input_image=None):
+        # 1. Generate hint mask
+        if self.use_input_image and input_image is not None:
+            contour_mask = self._compute_contours_from_input(input_image, x.shape[2:])
+        else:
+            contour_mask = self.compute_contours(x)
+        contour_mask = contour_mask.unsqueeze(1).to(dtype=x.dtype)  # [B, 1, H, W], match AMP dtype
+
+        # Contour dropout: zero out contour hint with probability p during training
+        if self.contour_dropout > 0 and self.training:
+            if torch.rand(1).item() < self.contour_dropout:
+                contour_mask = torch.zeros_like(contour_mask)
+
+        # 2. Refine the hint via learned multi-scale branches
         att = sum(branch(contour_mask) for branch in self.branches)
-        
-        # At init, this will be sigmoid(-30) = 0
-        mask = self.sigmoid(att) 
 
-        # 3. Apply spatial attention (YOUR ORIGINAL LOGIC)
-        # At init, this will be (x * 0) + x = x
-        attended_x = x * mask + x 
+        # 3. Apply spatial attention
+        if self.identity_mult:
+            # Identity-preserving multiplicative: 2*sigmoid → [0,2], init at 1.0
+            mask = 2 * self.sigmoid(att)
+            attended_x = x * mask
+        elif self.multiplicative:
+            # Multiplicative: x * mask (standard CBAM style)
+            mask = self.sigmoid(att)
+            attended_x = x * mask
+        else:
+            # Additive residual: x * mask + x
+            mask = self.sigmoid(att)
+            attended_x = x * mask + x
         return attended_x
+
+    def _compute_contours_from_input(self, input_image, target_size):
+        """Extract contour from the original input image, downsample to target feature map size.
+
+        Uses GPU-based contour extraction on the actual RGB image (anatomically meaningful),
+        then downsamples the contour mask to match the feature map resolution.
+        """
+        # Convert RGB input to grayscale: [B, 3, H, W] → [B, 1, H, W]
+        # Use standard luminance weights
+        weights = torch.tensor([0.299, 0.587, 0.114], device=input_image.device, dtype=input_image.dtype)
+        gray = (input_image * weights.view(1, 3, 1, 1)).sum(dim=1, keepdim=True)
+
+        # Normalize to [0, 1]
+        b_min = gray.flatten(2).min(dim=2)[0].view(-1, 1, 1, 1)
+        b_max = gray.flatten(2).max(dim=2)[0].view(-1, 1, 1, 1)
+        gray_norm = (gray - b_min) / (b_max - b_min + 1e-5)
+
+        # Run GPU contour extraction at full input resolution
+        if self.use_kornia:
+            mask_fullres = self._compute_contours_kornia(gray_norm)  # [B, H_in, W_in]
+        else:
+            mask_fullres = self._compute_contours_gpu(gray_norm)  # [B, H_in, W_in]
+
+        # Downsample to target feature map size
+        mask_resized = F.interpolate(
+            mask_fullres.unsqueeze(1), size=target_size, mode='bilinear', align_corners=False
+        ).squeeze(1)  # [B, H_feat, W_feat]
+
+        return mask_resized
 
     def compute_contours(self, x):
         """
-        A SMARTER, contour-based hint generator using Canny and findContours.
-        This is still 100% traditional CV and respects my thesis goal.
+        Contour-based hint generator.
+
+        Steps A and B (grayscale + normalize) always run on GPU.
+        Steps C, D, E route to OpenCV, GPU, or differentiable soft mode.
         """
-        # Detach from graph and move to CPU for OpenCV operations
-        x_np = x.detach().cpu().numpy()
+        if self.differentiable:
+            # --- Step A: Grayscale (GPU, batched) ---
+            gray = x.mean(dim=1, keepdim=True)  # keep gradients flowing
+
+            # --- Step B: Normalize to [0, 1] (GPU, batched) ---
+            b_min = gray.flatten(2).min(dim=2)[0].view(-1, 1, 1, 1)
+            b_max = gray.flatten(2).max(dim=2)[0].view(-1, 1, 1, 1)
+            gray_norm = (gray - b_min) / (b_max - b_min + 1e-5)
+
+            return self._compute_contours_soft(gray_norm)
+
+        # Non-differentiable paths: wrap in no_grad to save memory
+        with torch.no_grad():
+            # --- Step A: Grayscale (GPU, batched) ---
+            gray = x.detach().mean(dim=1, keepdim=True)
+
+            # --- Step B: Normalize to [0, 1] (GPU, batched) ---
+            b_min = gray.flatten(2).min(dim=2)[0].view(-1, 1, 1, 1)
+            b_max = gray.flatten(2).max(dim=2)[0].view(-1, 1, 1, 1)
+            gray_norm = (gray - b_min) / (b_max - b_min + 1e-5)
+
+            if self.use_kornia:
+                return self._compute_contours_kornia(gray_norm)
+            elif self.use_gpu_contours:
+                return self._compute_contours_gpu(gray_norm)
+            else:
+                return self._compute_contours_opencv(gray_norm)
+
+    def _compute_contours_opencv(self, gray_norm):
+        """Steps C, D, E, F via OpenCV on CPU (original method)."""
+        # Convert [0,1] float to [0,255] uint8 for OpenCV
+        gray_uint8_np = (gray_norm.squeeze(1).cpu().numpy() * 255).astype(np.uint8)
         masks_list = []
 
-        for img_batch_idx in range(x_np.shape[0]):
-            img_feature_map = x_np[img_batch_idx]
+        for i in range(gray_uint8_np.shape[0]):
+            img = gray_uint8_np[i]
 
-            # 1. Convert to single-channel grayscale (0-255)
-            img_gray_float = np.mean(img_feature_map, axis=0)
-            img_min = img_gray_float.min()
-            img_max = img_gray_float.max()
-            if img_max == img_min:
-                normalized_gray = np.zeros_like(img_gray_float)
-            else:
-                normalized_gray = (img_gray_float - img_min) / (img_max - img_min)
-            gray_uint8 = (normalized_gray * 255).astype(np.uint8)
+            # Step C: Gaussian Blur (OpenCV, BORDER_REFLECT_101)
+            blurred = cv2.GaussianBlur(img, (5, 5), 0)
 
-            # 2. --- NEW CONTOUR LOGIC ---
-            # Apply a blur to reduce high-frequency noise
-            blurred = cv2.GaussianBlur(gray_uint8, (5, 5), 0)
-
-            # Use Canny edge detection to find sharp edges
+            # Step F: Threshold from median of blurred image
             v = np.median(blurred)
             sigma = 0.33
             lower = int(max(0, (1.0 - sigma) * v))
             upper = int(min(255, (1.0 + sigma) * v))
-            canny_edges = cv2.Canny(blurred, lower, upper)
-            
-            # Find contours in the edge map
-            contours, _ = cv2.findContours(canny_edges, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
 
-            # 3. --- CREATE FINAL MASK ---
-            # Create an empty mask and draw all found contours on it (filled in)
-            final_mask = np.zeros_like(gray_uint8)
+            # Step D: Canny edge detection (with NMS + hysteresis)
+            canny_edges = cv2.Canny(blurred, lower, upper)
+
+            # Step E: Find and fill contours (topological)
+            contours, _ = cv2.findContours(canny_edges, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+            final_mask = np.zeros_like(img)
             cv2.drawContours(final_mask, contours, -1, (255), thickness=cv2.FILLED)
-            # --- END NEW LOGIC ---
-            
-            # # ===>>> ADD THESE TWO LINES <<<=== to improve cup mAP50
-            # # Apply Morphological Closing to fill small holes/gaps within contours
-            # kernel = np.ones((5,5), np.uint8) # 5x5 kernel might be better for closing
-            # final_mask = cv2.morphologyEx(final_mask, cv2.MORPH_CLOSE, kernel)
-            # # ===>>> END OF ADDITION <<<===
-            
 
             masks_list.append(final_mask)
-        
-        # Convert back to tensor
-        mask_tensor = torch.tensor(np.stack(masks_list), dtype=x.dtype).to(x.device)
-        
+
+        mask_tensor = torch.tensor(np.stack(masks_list), dtype=gray_norm.dtype).to(gray_norm.device)
         return mask_tensor
+
+    def _compute_contours_kornia(self, gray_norm):
+        """Steps C, D, E, F via Kornia on GPU — closely mirrors the OpenCV pipeline.
+
+        Uses kornia.filters.gaussian_blur2d (proper border reflection),
+        kornia.filters.canny (batched, NMS, no iterative hysteresis),
+        and max_pool2d-based morphological closing.
+
+        Args:
+            gray_norm: Tensor of shape [B, 1, H, W] in [0, 1] range.
+
+        Returns:
+            Tensor of shape [B, H, W] in [0, 255] range.
+        """
+        # Run all kornia ops in float32 — kornia's internal F.conv2d breaks under AMP mixed precision
+        gray_norm = gray_norm.float()
+        # Replace any NaN/Inf with 0 (can arise from degenerate feature maps under AMP)
+        gray_norm = torch.nan_to_num(gray_norm, nan=0.0, posinf=1.0, neginf=0.0)
+
+        # Step C: Gaussian Blur with border reflection (matches cv2.GaussianBlur BORDER_REFLECT_101)
+        # OpenCV GaussianBlur with sigmaX=0 auto-computes sigma from ksize: sigma = 0.3*((ksize-1)*0.5 - 1) + 0.8
+        # For ksize=5: sigma = 0.3*(2.0 - 1) + 0.8 = 1.1
+        blurred = kornia.filters.gaussian_blur2d(
+            gray_norm, kernel_size=(5, 5), sigma=(1.1, 1.1), border_type='reflect'
+        )
+
+        # Step D: Canny Edge Detection via kornia (proper NMS, no iterative hysteresis)
+        # Use batch-wide median threshold for GPU parallelism
+        blurred_255 = blurred * 255.0
+        batch_median = blurred_255.flatten(2).median(dim=2)[0].mean().item()
+        sigma_val = CONTOUR_SIGMA_T
+        low_t = max((1.0 - sigma_val) * batch_median / 255.0, 0.01)
+        high_t = min((1.0 + sigma_val) * batch_median / 255.0, 0.99)
+        if low_t >= high_t:
+            high_t = min(low_t + 0.01, 0.99)
+            low_t = high_t - 0.01
+
+        # Batched kornia canny with NMS but no iterative hysteresis
+        with torch.cuda.amp.autocast(enabled=False):
+            _, edges = kornia.filters.canny(
+                blurred,
+                low_threshold=low_t,
+                high_threshold=high_t,
+                kernel_size=(3, 3),
+                hysteresis=False,
+            )
+        # Single-step hysteresis via 3x3 dilation (matching GPU backend)
+        strong = edges > 0.5  # bool
+        weak = edges > 0.1  # bool
+        strong_dilated = F.max_pool2d(strong.float(), 3, stride=1, padding=1) > 0.5  # bool
+        edges = (strong | (weak & strong_dilated)).float()
+
+        # Step E: Contour Fill via morphological closing (max_pool2d, matching GPU backend)
+        # Closing = dilation followed by erosion — fills gaps inside contours
+        min_dim = min(gray_norm.shape[2], gray_norm.shape[3])
+        iterations = max(1, min_dim // self.closing_divisor)
+
+        closed = edges
+        for _ in range(iterations):
+            closed = F.max_pool2d(closed, 5, stride=1, padding=2)  # dilate
+        for _ in range(iterations):
+            closed = -F.max_pool2d(-closed, 5, stride=1, padding=2)  # erode
+
+        # Validate: degenerate masks (all-filled or all-empty) → zero mask
+        fill_ratio = (closed > 0.5).float().mean(dim=[2, 3])
+        degenerate = (fill_ratio > 0.95) | (fill_ratio < 0.001)
+        if degenerate.any():
+            closed[degenerate.squeeze(1)] = 0.0
+
+        # Top-K: keep only K largest connected components (approximate via erosion filtering)
+        if self.topk_components > 0:
+            eroded = closed
+            for _ in range(3):
+                eroded = -F.max_pool2d(-eroded, 7, stride=1, padding=3)
+            for _ in range(3):
+                eroded = F.max_pool2d(eroded, 7, stride=1, padding=3)
+            closed = closed * (eroded > 0.5).float()
+
+        # Scale to [0, 255] to match OpenCV path output range
+        mask = closed.squeeze(1) * 255.0
+        return mask
+
+    def _compute_contours_gpu(self, gray_norm):
+        """Steps C, D, E, F via pure GPU operations."""
+        # Step C: Gaussian Blur (GPU, zero-padding)
+        blurred = F.conv2d(gray_norm, self._gaussian_kernel, padding=2)
+
+        # Step F: Threshold from median of blurred (scaled to [0,255] range)
+        blurred_255 = blurred * 255.0
+        # Per-image median
+        medians = blurred_255.flatten(2).median(dim=2)[0].view(-1, 1, 1, 1)
+        sigma_val = CONTOUR_SIGMA_T
+        lower_t = (1.0 - sigma_val) * medians
+        upper_t = torch.clamp((1.0 + sigma_val) * medians, min=1e-3)
+
+        # Step D: Edge Detection (Sobel L1 + dual threshold)
+        gx = F.conv2d(blurred, self._sobel_x, padding=1)
+        gy = F.conv2d(blurred, self._sobel_y, padding=1)
+        magnitude = (gx.abs() + gy.abs()) * 255.0  # L1 norm, scaled to uint8 range
+
+        # Dual threshold (no NMS — thicker edges help morphological fill)
+        strong = magnitude > upper_t
+        weak = magnitude > lower_t
+        # Single-step hysteresis via 3x3 dilation
+        strong_dilated = F.max_pool2d(strong.float(), 3, stride=1, padding=1) > 0.5
+        edges = (strong | (weak & strong_dilated)).float()
+
+        # Step E: Morphological closing (dilation then erosion, 5x5 kernel)
+        min_dim = min(gray_norm.shape[2], gray_norm.shape[3])
+        iterations = max(1, min_dim // self.closing_divisor)
+        closed = edges
+        for _ in range(iterations):
+            closed = F.max_pool2d(closed, 5, stride=1, padding=2)  # dilate
+        for _ in range(iterations):
+            closed = -F.max_pool2d(-closed, 5, stride=1, padding=2)  # erode
+
+        # Top-K: keep only K largest connected components (approximate via erosion filtering)
+        if self.topk_components > 0:
+            # Approximate: aggressively erode, then dilate back — keeps only large blobs
+            eroded = closed
+            for _ in range(3):
+                eroded = -F.max_pool2d(-eroded, 7, stride=1, padding=3)
+            for _ in range(3):
+                eroded = F.max_pool2d(eroded, 7, stride=1, padding=3)
+            # Use eroded as mask to filter small components
+            closed = closed * (eroded > 0.5).float()
+
+        # Scale to [0, 255] to match OpenCV path output range
+        mask = closed.squeeze(1) * 255.0
+        return mask
+
+    def _compute_contours_soft(self, gray_norm):
+        """Fully differentiable soft contour extraction.
+
+        Replaces hard thresholding with soft sigmoid, allowing gradients
+        to flow back through the contour computation. All operations
+        (Gaussian blur, Sobel, soft threshold, morphological closing via
+        max_pool2d) are differentiable.
+        """
+        # Step C: Gaussian Blur (differentiable)
+        blurred = F.conv2d(gray_norm, self._gaussian_kernel, padding=2)
+
+        # Step F: Threshold from median of blurred (scaled to [0,255] range)
+        blurred_255 = blurred * 255.0
+        medians = blurred_255.flatten(2).median(dim=2)[0].view(-1, 1, 1, 1)
+        sigma_val = CONTOUR_SIGMA_T
+        lower_t = (1.0 - sigma_val) * medians
+        upper_t = torch.clamp((1.0 + sigma_val) * medians, min=1e-3)
+
+        # Step D: Soft Edge Detection (Sobel + soft sigmoid threshold)
+        gx = F.conv2d(blurred, self._sobel_x, padding=1)
+        gy = F.conv2d(blurred, self._sobel_y, padding=1)
+        magnitude = (gx.abs() + gy.abs()) * 255.0
+
+        # Soft dual threshold: sigmoid replaces hard comparison
+        temp = 5.0  # temperature controls transition sharpness
+        strong_soft = torch.sigmoid((magnitude - upper_t) / temp)
+        weak_soft = torch.sigmoid((magnitude - lower_t) / temp)
+        # Soft hysteresis via dilation of strong edges
+        strong_dilated = F.max_pool2d(strong_soft, 3, stride=1, padding=1)
+        edges = torch.clamp(strong_soft + weak_soft * strong_dilated, 0, 1)
+
+        # Step E: Morphological closing (max_pool2d is differentiable)
+        min_dim = min(gray_norm.shape[2], gray_norm.shape[3])
+        iterations = max(1, min_dim // self.closing_divisor)
+        closed = edges
+        for _ in range(iterations):
+            closed = F.max_pool2d(closed, 5, stride=1, padding=2)  # dilate
+        for _ in range(iterations):
+            closed = -F.max_pool2d(-closed, 5, stride=1, padding=2)  # erode
+
+        mask = closed.squeeze(1) * 255.0
+        return mask
 
 # --- Your CBAM Class (with STABLE forward pass) ---
 class CBAM(nn.Module):
-    def __init__(self, c1, c2, ratio=16): 
+    """Contour-based CBAM with variant support for algorithm modifications.
+
+    Variants:
+        0: Original (additive residual, default)
+        1: Gated contour — learnable alpha (init=0) scales contour contribution
+        2: Soft contour — larger Gaussian sigma (2.5) for softer edges
+        3: Contour dropout — 50% dropout of contour hint during training
+        4: Multiplicative contour — x * mask instead of x * mask + x
+        5: Gated + soft contour — combines variants 1 and 2
+        6: Gated + contour dropout — combines variants 1 and 3
+        7: Top-K contour — keep only K=2 largest connected components
+        8: Reduced closing — fewer morphological iterations (min_dim//40)
+        9: Gated + reduced closing — combines variants 1 and 8
+       10: Multiplicative attention (identity init) + non-diff contour
+       11: Additive attention + differentiable soft contour
+       12: Multiplicative attention (identity init) + differentiable soft contour
+       13: Standard pool-based spatial attention (no contour, additive)
+       14: Input-image contour (contour from actual image, additive)
+    """
+    _input_image = None  # Class variable: stores original input image for V14
+
+    def __init__(self, c1, c2, use_gpu_contours=False, ratio=16, variant=0, use_kornia=False):
         super(CBAM, self).__init__()
+        self.variant = variant
         self.channel_attention = ChannelAttention(c1, ratio)
-        self.spatial_attention = SpatialAttention()
+
+        if variant == 13:
+            # Standard pool-based spatial attention (no contour)
+            self.spatial_attention = StandardSpatialAttention()
+        elif variant == 14:
+            # Input-image contour: uses stored original image
+            sa_kwargs = dict(use_gpu_contours=True, use_input_image=True, use_kornia=use_kornia)
+            self.spatial_attention = SpatialAttention(**sa_kwargs)
+        else:
+            # Determine spatial attention parameters based on variant
+            sa_kwargs = dict(use_gpu_contours=use_gpu_contours, use_kornia=use_kornia)
+            if variant in (2, 5):
+                sa_kwargs['gaussian_sigma'] = 2.5
+            if variant in (3, 6):
+                sa_kwargs['contour_dropout'] = 0.5
+            if variant in (4,):
+                sa_kwargs['multiplicative'] = True
+            if variant in (7,):
+                sa_kwargs['topk_components'] = 2
+            if variant in (8, 9):
+                sa_kwargs['closing_divisor'] = 40
+            if variant in (10, 12):
+                sa_kwargs['identity_mult'] = True
+            if variant in (11, 12):
+                sa_kwargs['differentiable'] = True
+            self.spatial_attention = SpatialAttention(**sa_kwargs)
+
+        # Learnable gate for gated variants
+        if variant in (1, 5, 6, 9):
+            self.gate = nn.Parameter(torch.tensor(0.0))
 
     def forward(self, x):
-        # === STABLE ADDITIVE FORWARD PASS ===
-        
-        # 1. Apply Channel Attention as an ADDITIVE residual
-        # At init, this will be x + (x * 0.5) = 1.5 * x
-        # This is STABLE and will not vanish.
-        x_ca = x + (x * self.channel_attention(x))
-        
-        # 2. Apply Spatial Attention
-        # At init, this will be an identity function (output = input)
-        x_sa = self.spatial_attention(x_ca) 
-        
-        return x_sa
+        # Channel Attention (additive residual for all except V10/V12)
+        if self.variant in (10, 12):
+            x_ca = x * (2 * self.channel_attention(x))
+        else:
+            x_ca = x + (x * self.channel_attention(x))
+
+        if self.variant in (1, 5, 6, 9):
+            alpha = torch.sigmoid(self.gate)
+            x_sa = self.spatial_attention(x_ca)
+            return x_ca + alpha * (x_sa - x_ca)
+        elif self.variant == 14:
+            # V14: pass stored input image to spatial attention
+            x_sa = self.spatial_attention(x_ca, input_image=CBAM._input_image)
+            return x_sa
+        else:
+            x_sa = self.spatial_attention(x_ca)
+            return x_sa
+
+
+# Alias: the authoritative name of the proposed module. ``CBAM`` is retained
+# for backwards compatibility with existing YAMLs and checkpoints, but new
+# configs should use ``ContourCBAM`` to make the distinction from Woo et al.
+# (``StandardCBAM``) explicit.
+ContourCBAM = CBAM
 
 
 # ============================================================

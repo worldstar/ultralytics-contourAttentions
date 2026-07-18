@@ -203,3 +203,13 @@ calibration_*.npy
 # Training logs
 args.yaml
 results.csv
+
+# Dataset label caches (regenerated on first run)
+*.cache
+
+# Accidental copy of the Overleaf paper folder (drafts, cover letter, slides).
+# Must not be published while the manuscript is under review.
+TKU_Frank_Thesis_2025/
+
+# Stray pip-install artifacts from mis-quoted version specifiers (e.g. "pip install =1.4.1")
+/=[0-9]*

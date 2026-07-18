@@ -1,0 +1,145 @@
+================================================================================
+ FLIP-AUGMENTATION DATA LEAKAGE IN GlaucomaYOLO_resized
+ Investigation for Referee 2, comment #4 (the "161 -> 221" augmentation count)
+ Date: 2026-07-09      Hardware: NVIDIA H100 (hgpn18/19), Slurm account MST114331
+================================================================================
+
+--------------------------------------------------------------------------------
+1. WHAT THE DATA ACTUALLY CONTAINS
+--------------------------------------------------------------------------------
+GlaucomaYOLO_resized/images/train holds 221 `flip_image_<id>.jpg` files.
+
+Verified for all 221 (tools/build_deleaked_dataset.py, pixel + label check):
+  * each is a true horizontal mirror of `image_<id>.jpg`   (mean pixel MAE 1.1)
+  * each label is the exactly mirrored bbox                (x -> 1 - x, 0 mismatches)
+
+Where the 221 source images live:
+     153  train      <- legitimate augmentation
+      22  val        <- LEAKED
+      46  test       <- LEAKED
+     ---
+     221  total
+
+So 68 of the 221 training flips are mirrors of held-out images. Training ran with
+`fliplr=0.5` (runs/detect/*/args.yaml), so across 100 epochs each leaked mirror was
+flipped BACK to the exact held-out image roughly half the time. The network
+therefore saw the literal pixels of:
+      46 / 227 = 20.3 % of the test split
+      22 / 109 = 20.2 % of the val  split
+The contaminated val split also drove `best.pt` checkpoint selection.
+
+--------------------------------------------------------------------------------
+2. THE PAPER'S DESCRIPTION IS WRONG IN THREE WAYS
+--------------------------------------------------------------------------------
+Sec. 3.1 states the flips were applied "exclusively to the glaucoma images in the
+training set, generating 221 augmented samples", giving 161 + 221 = 382.
+
+(a) The flips are not confined to training images (68 come from val/test).
+
+(b) The flip pool is not glaucoma-selected. Using the bbox-derived vertical
+    cup-to-disc ratio as a glaucoma proxy:
+         flip-source images      n=221   mean CDR 0.450   median 0.444
+         non-flip-source images  n=555   mean CDR 0.439   median 0.430
+         Mann-Whitney (greater):  p = 0.12   -> no enrichment
+    A pure-glaucoma pool would sit far higher. The split proportions (153/22/46)
+    also match a uniform ~28 % random draw from all 777 G1020 images almost
+    exactly (expected 154.5 / 21.9 / 44.6).
+
+(c) Therefore 161 + 221 = 382 cannot be reconciled: the 221 flips are not flips of
+    the 161 glaucoma training images, and the augmentation did not balance the
+    glaucoma/normal counts as claimed.
+
+Separately: Sec. 3.1 claims "all images were resized to 640x640". None are. The
+1,334 images span 55 distinct sizes (most commonly 600x484); ultralytics letterboxes
+to 640 at load time, so results are unaffected, but the statement is inaccurate.
+
+The data-preparation script is NOT in the repository, so the dataset itself is the
+only ground truth. Nothing above is inferred from the script.
+
+--------------------------------------------------------------------------------
+3. CONTROLLED EXPERIMENT (2 x 2 x 5, all cells identical apart from training set)
+--------------------------------------------------------------------------------
+  dataset  in {leaked (998 train imgs), deleaked (930 = 68 leaked flips removed)}
+  method   in {baseline YOLOv9c, ContourCBAM P3+P4+P5}
+  seed     in {0..4}
+Every run: 100 epochs, batch 64, imgsz 640, SGD, close_mosaic 15, FP32.
+Every run scored on the SAME untouched 227-image test split.
+Scripts: tools/train_leak_ablation.py, nchc_leak_ablation.slurm,
+         tools/analyze_leak_ablation.py
+
+3a. Does the leakage inflate the metrics, or are those 46 images just easier?
+    Score on the 46 leaked test images minus the 111 clean G1020 test images:
+
+      model                gap (mAP50-95)   gap (Cup AP50-95)
+      deleaked/baseline        +0.0248            +0.0321
+      deleaked/contour         +0.0327            +0.0482
+      leaked/baseline          +0.0716            +0.1059
+      leaked/contour           +0.0837            +0.1275
+      (original seed-0 ckpts)  +0.0863            +0.1385   <- reproduces leaked arm
+
+    The 46 images ARE mildly easier (the de-leaked models keep a +0.025..+0.048
+    gap), but training on their mirrors roughly triples that gap. Difference-in-
+    differences, i.e. the part attributable to leakage:
+
+      baseline:  +0.0468 mAP50-95   +0.0738 Cup AP50-95
+      contour:   +0.0510 mAP50-95   +0.0793 Cup AP50-95
+
+    Effect on the whole 227-image test split (leaked-trained minus de-leaked-trained):
+      baseline:  mAP50-95 +0.0146   Cup AP50-95 +0.0181
+      contour:   mAP50-95 +0.0101   Cup AP50-95 +0.0095
+
+3b. Does the ContourCBAM advantage survive? Paired over 5 seeds, full test split:
+
+      [de-leaked]  mAP50-95    baseline 0.7022  contour 0.7029  d=+0.0007  p=0.79
+                   Cup AP50-95 baseline 0.5482  contour 0.5505  d=+0.0024  p=0.62
+                   mAP50       baseline 0.9840  contour 0.9876  d=+0.0036  p=0.13
+
+      [leaked]     mAP50-95    baseline 0.7168  contour 0.7130  d=-0.0038  p=0.51
+                   Cup AP50-95 baseline 0.5662  contour 0.5600  d=-0.0062  p=0.40
+
+    In NEITHER arm is the contour advantage significant at n=5, and in the leaked
+    arm the point estimate is negative. The published Cup AP50-95 gain of +0.0077
+    (n=5, p=0.015) is not reproduced: it is smaller than the seed-to-seed standard
+    deviation of the paired difference (0.010-0.015).
+
+    Caveat, stated plainly: these runs are FP32 because ultralytics' `check_amp()`
+    auto-disables AMP on this box and the kornia contour branch cannot run in BF16
+    on torch 2.1 (`median` has no BF16 kernel). The original campaign, on the
+    torch-2.2 NCHC container, most likely trained in BF16. Precision is the one
+    uncontrolled difference. It does not affect the leakage conclusion (3a), whose
+    leaked arm reproduces the original checkpoints' gaps closely, but it means the
+    non-reproduction in 3b should be read as "the effect is within noise and not
+    robust", not as proof that the published number was computed incorrectly.
+
+--------------------------------------------------------------------------------
+4. WHAT THIS MEANS FOR THE MANUSCRIPT
+--------------------------------------------------------------------------------
+Every one of the 98 runs in the campaign (7 architectures x 2 methods x 3-12 seeds)
+was trained on the leaked split, and every reported test metric is inflated by
+training on mirrored copies of ~20 % of the test set. The inflation is roughly
+symmetric across baseline and contour, so the *paired* comparisons are less
+distorted than the absolute numbers -- but the headline YOLOv9c Cup AP50-95 gain
+does not survive a matched, de-leaked replication.
+
+Recommended before resubmission (a decision for the authors):
+  1. Rebuild the split with tools/build_deleaked_dataset.py (or, better, re-derive
+     the splits from source and regenerate the augmentation after splitting).
+  2. Re-run the full campaign on the de-leaked split and recompute the three-way
+     ANOVA. ~98 runs at ~15-20 min each.
+  3. Report the corrected numbers; disclose the original error in the response.
+
+Do NOT simply renumber Tables 2 and 3 to make 161 + 221 = 382 self-consistent. The
+arithmetic is not the bug; the split is.
+
+================================================================================
+ Artefacts
+   experiment_results/flip_leakage_analysis.json    seed-0 slice metrics
+   experiment_results/leak_ablation_slices.json     all 20 runs x 3 slices
+   experiment_results/leakabl_*_result.json         20 runs, full test split
+   experiment_results/deleak_manifest.json          the 68 removed flips
+   experiment_results/speed_benchmark.json          R1.5 latency/FPS
+   experiment_results/speed_batch_sweep.json        R1.5 batch-size sweep
+   experiment_results/sigma_sensitivity.json        R1.6 sigma_t sweep
+   experiment_results/refuge_zeroshot.json          R1.2 REFUGE zero-shot
+   experiment_results/failure_cases.json            R1.8 selected cases
+================================================================================
