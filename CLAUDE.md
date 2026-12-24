@@ -57,12 +57,14 @@ Core training/inference pipeline. All model types share these base classes:
 - `modules/head.py` — Detection/segmentation/pose heads
 
 ### Model YAML Configs (`ultralytics/cfg/models/`)
-Model architectures are defined as YAML files. The custom CBAM configs are:
-- `11/yolo11n-cbam.yaml` — nano variant
-- `11/yolo11s-cbam.yaml` — small variant
-- `11/yolo11m-cbam.yaml` — medium variant
+Model architectures are defined as YAML files. The custom attention configs are:
+- `v9/yolov9c-contourcbam.yaml`, `v9/yolov9c-contourcbam-kornia.yaml` — the proposed module (`ContourCBAM`, Kornia backend) at P3, P4 and P5; the `-p3`, `-p4` and `-p5` variants use it at that level only
+- `v9/yolov9c-contourcbam-gpu.yaml` — the same with the GPU backend
+- `v9/yolov9c-stdcbam.yaml`, `v9/yolov9c-coordatt.yaml` — comparison modules (standard CBAM, coordinate attention)
+- `12/yolo12-contourcbam-{kornia,gpu}.yaml`, `26/yolo26-contourcbam-{kornia,gpu}.yaml` — the proposed module on YOLO12 and YOLO26
+- `11/yolo11{n,s,m}-cbam.yaml` — the earlier YOLO11 nano/small/medium configs
 
-These insert `CBAM` modules after each P3/P4/P5 output in the detection head before the final `Detect` layer.
+These insert the attention modules after the P3/P4/P5 outputs in the detection head before the final `Detect` layer.
 
 ## Custom Attention Mechanism (Key Modification)
 
@@ -73,12 +75,12 @@ The contour-based attention is implemented in two locations:
 Three modules work together:
 - **`ChannelAttention`** — AdaptiveAvgPool + AdaptiveMaxPool → MLP → sigmoid. Weights initialized to zero so output starts at 0.5.
 - **`SpatialAttention`** — Converts feature maps to grayscale → GaussianBlur → Canny edge detection → `cv2.findContours` → filled contour mask. Multi-scale conv branches (kernels 1,3,5) refine the mask. Initialized to output zero (identity behavior).
-- **`CBAM`** — Combines both: additive channel attention residual (`x + x * ca(x)`) followed by spatial attention. Designed for stable training from initialization.
+- **`CBAM`** — Combines both: additive channel attention residual (`x + x * ca(x)`) followed by spatial attention. Designed for stable training from initialization. `ContourCBAM` is an alias of this class and the name to use in new configs; `StandardCBAM` is the original Woo et al. module.
 
-**Important**: The contour computation (`compute_contours`) runs on CPU using OpenCV (detached from the computation graph). This is intentional for the thesis but impacts training speed.
+**Important**: `compute_contours` has three backends, chosen by the YAML args `[use_gpu_contours, ratio, variant, use_kornia]`: OpenCV on the CPU (the default, and the slowest), GPU, and Kornia (`[False, 16, 0, True]`; falls back to GPU if `kornia` is not installed). The contour step is detached from the computation graph, except in the differentiable variants 11 and 12. This is intentional for the thesis.
 
 ### How CBAM integrates with model parsing
-In `ultralytics/nn/tasks.py`, `parse_model()` has a special case (line ~1622): when `m is CBAM`, it sets `c1 = c2 = ch[f]` (channel passthrough) and passes them as args. The CBAM import comes from `ultralytics.nn.modules.block` (not `conv`), so the contour-based version is used.
+In `ultralytics/nn/tasks.py`, `parse_model()` has a special case for the attention modules (`CBAM`/`ContourCBAM`, `StandardCBAM`, `SEAttention`, `ECAAttention`, `SimAMAttention`, `CoordAttention`, `GAMAttention`): it sets `c1 = c2 = ch[f]` (channel passthrough) and puts them before the YAML args. The CBAM import comes from `ultralytics.nn.modules.block` (not `conv`), so the contour-based version is used.
 
 ## Code Style
 - Line length: 120 characters
